@@ -1,0 +1,54 @@
+{
+  "title": "DistDraw Raft Dashboard",
+  "timezone": "browser",
+  "refresh": "1s",
+  "schemaVersion": 30,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Raft State (2=Leader, 1=Candidate, 0=Follower)",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "targets": [{ "expr": "raft_state", "legendFormat": "{{node_id}}" }],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Current Term",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "targets": [{ "expr": "raft_term_current", "legendFormat": "{{node_id}}" }],
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Log Length",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "targets": [{ "expr": "raft_log_length", "legendFormat": "{{node_id}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Commit Index",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "targets": [{ "expr": "raft_commit_index", "legendFormat": "{{node_id}}" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "RPCs Sent (rate)",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "targets": [{ "expr": "rate(raft_rpc_sent_total[1m])", "legendFormat": "{{node_id}} - {{type}}" }]
+    },
+    {
+      "type": "stat",
+      "title": "Gateway Connected Clients",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "targets": [{ "expr": "gateway_connected_clients", "legendFormat": "Clients" }]
+    }
+  ]
+}

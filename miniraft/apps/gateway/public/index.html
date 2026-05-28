@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DistDraw — Distributed Drawing Board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    /* ══════════════════════════════════════════
+       DESIGN TOKENS
+    ══════════════════════════════════════════ */
+    :root {
+      --bg:          #09090d;
+      --surface:     rgba(14, 14, 20, 0.88);
+      --surface-2:   rgba(18, 18, 26, 0.92);
+      --border:      rgba(59, 130, 246, 0.12);
+      --border-bright: rgba(59, 130, 246, 0.32);
+      --accent:      #2563eb;
+      --accent-glow: rgba(37, 99, 235, 0.45);
+      --accent2:     #f97316;
+      --accent2-glow: rgba(249, 115, 22, 0.45);
+      --neon-mint:   #34d399;
+      --text:        #e4e4ef;
+      --text-dim:    #8888a8;
+      --green:       #22c55e;
+      --red:         #ef4444;
+      --yellow:      #eab308;
+      --radius:      12px;
+      --radius-sm:   8px;
+      --blur:        18px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Space Grotesk', sans-serif;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* ── Ambient Background ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 70% 55% at 5%  5%,   rgba(37,99,235,0.09)  0%, transparent 55%),
+        radial-gradient(ellipse 50% 45% at 95% 95%,  rgba(249,115,22,0.08) 0%, transparent 55%),
+        radial-gradient(ellipse 35% 35% at 60% 40%,  rgba(34,197,94,0.03)  0%, transparent 65%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ══════════════════════════════════════════
+       HEADER
+    ══════════════════════════════════════════ */
+    header {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 56px;
+      background: var(--surface);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        var(--accent) 25%,
+        var(--accent2) 75%,
+        transparent 100%);
+      opacity: 0.55;
+    }
+
+    /* Logo */
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      user-select: none;
+    }
+
+    .logo-icon {
+      width: 28px;
+      height: 28px;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .logo-icon svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .logo-text { color: var(--text); }
+    .logo-text .accent { color: var(--accent2); }
+
+    .logo-badge {
+      font-size: 0.55rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: var(--accent2);
+      background: rgba(249,115,22,0.08);
+      border: 1px solid rgba(249,115,22,0.28);
+      border-radius: 4px;
+      padding: 2px 6px;
+      text-transform: uppercase;
+    }
+
+    /* Status bar */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .cluster-nodes {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cluster-label {
+      font-size: 0.65rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    .node-indicators {
+      display: flex;
+      gap: 5px;
+    }
+
+    .node-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: all 0.4s ease;
+      position: relative;
+    }
+
+    .node-dot.alive {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green), 0 0 16px rgba(16, 185, 129, 0.3);
+      animation: nodePulse 2s ease-in-out infinite;
+    }
+
+    .node-dot.leader {
+      background: var(--accent2);
+      box-shadow: 0 0 10px var(--accent2), 0 0 20px rgba(6, 182, 212, 0.4);
+    }
+
+    .node-dot.leader::after {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 1px solid var(--accent2);
+      animation: leaderRing 1.5s ease-out infinite;
+      opacity: 0;
+    }
+
+    @keyframes nodePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+
+    @keyframes leaderRing {
+      0% { transform: scale(1); opacity: 0.8; }
+      100% { transform: scale(2.5); opacity: 0; }
+    }
+
+    .status-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border-bright);
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 12px;
+      border-radius: 100px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      font-size: 0.7rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      transition: all 0.3s;
+    }
+
+    .status-pill.connected {
+      border-color: rgba(16,185,129,0.4);
+      color: var(--green);
+      background: rgba(16,185,129,0.08);
+    }
+
+    .status-pill.disconnected {
+      border-color: rgba(239,68,68,0.4);
+      color: var(--red);
+      background: rgba(239,68,68,0.08);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-pill.connected .status-dot {
+      animation: connectedPulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes connectedPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.85); }
+    }
+
+    .stroke-counter {
+      font-size: 0.7rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stroke-counter span {
+      color: var(--accent2);
+      font-weight: 600;
+      min-width: 3ch;
+      text-align: right;
+      transition: color 0.3s;
+    }
+
+    /* ══════════════════════════════════════════
+       TOOLBAR
+    ══════════════════════════════════════════ */
+    .toolbar {
+      position: relative;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 24px;
+      background: var(--surface-2);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tool-label {
+      font-size: 0.62rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    /* Color Swatches */
+    .color-swatches {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s, border-color 0.2s;
+      position: relative;
+      outline: none;
+    }
+
+    .swatch:hover {
+      transform: scale(1.2);
+    }
+
+    .swatch.active {
+      border-color: rgba(255,255,255,0.9);
+      transform: scale(1.25);
+    }
+
+    .swatch.active::after {
+      content: '';
+      position: absolute;
+      inset: -5px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+
+    /* Custom color input */
+    .color-custom {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px dashed var(--border-bright);
+      background: transparent;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--text-dim);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .color-custom:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: scale(1.2);
+    }
+
+    .color-custom input[type="color"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Tool Modes */
+    .mode-buttons {
+      display: flex;
+      gap: 4px;
+      background: rgba(0,0,0,0.3);
+      border-radius: 10px;
+      padding: 3px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: 0.72rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      transition: all 0.2s;
+    }
+
+    .mode-btn:hover {
+      color: var(--text);
+      background: rgba(255,255,255,0.06);
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 2px 14px var(--accent-glow);
+    }
+
+    .mode-btn.active.eraser {
+      background: rgba(239,68,68,0.75);
+      box-shadow: 0 2px 14px rgba(239,68,68,0.35);
+    }
+
+    /* Size Buttons */
+    .size-buttons {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .size-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: 0.68rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .size-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+      transform: scale(1.05);
+    }
+
+    .size-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+      box-shadow: 0 2px 14px var(--accent-glow);
+      transform: scale(1.08);
+    }
+
+    .v-divider {
+      width: 1px;
+      height: 28px;
+      background: var(--border-bright);
+      flex-shrink: 0;
+    }
+
+    /* Action Buttons */
+    .action-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 16px;
+      border-radius: var(--radius-sm);
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: 0.7rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      transition: all 0.2s;
+    }
+
+    .action-btn:hover {
+      background: rgba(255,255,255,0.07);
+      border-color: var(--border-bright);
+      color: var(--text);
+    }
+
+    .action-btn.clear {
+      border-color: rgba(239,68,68,0.35);
+      color: rgba(239,68,68,0.8);
+    }
+
+    .action-btn.clear:hover {
+      background: rgba(239,68,68,0.12);
+      border-color: rgba(239,68,68,0.7);
+      color: var(--red);
+      box-shadow: 0 0 12px rgba(239,68,68,0.2);
+    }
+
+    /* ══════════════════════════════════════════
+       CANVAS AREA
+    ══════════════════════════════════════════ */
+    .canvas-wrapper {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas#grid-canvas {
+      pointer-events: none;
+      opacity: 0.055;
+    }
+
+    canvas#draw-canvas {
+      cursor: none;
+    }
+
+    /* Custom cursor */
+    #cursor-preview {
+      position: absolute;
+      pointer-events: none;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.6);
+      transform: translate(-50%, -50%);
+      transition: width 0.15s, height 0.15s, background 0.15s;
+      z-index: 50;
+      display: none;
+      mix-blend-mode: difference;
+    }
+
+    /* ══════════════════════════════════════════
+       LOG PANEL
+    ══════════════════════════════════════════ */
+    .log-panel-wrapper {
+      position: relative;
+      z-index: 15;
+      flex-shrink: 0;
+      transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      height: 90px;
+      overflow: hidden;
+    }
+
+    .log-panel-wrapper.collapsed {
+      height: 32px;
+    }
+
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      height: 32px;
+      flex-shrink: 0;
+    }
+
+    .log-header::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        var(--accent) 25%,
+        var(--accent2) 75%,
+        transparent 100%);
+      opacity: 0.4;
+    }
+
+    .log-title {
+      font-size: 0.62rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .log-title-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: connectedPulse 2s ease-in-out infinite;
+    }
+
+    .log-toggle-btn {
+      font-size: 0.65rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-dim);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: color 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .log-toggle-btn:hover { color: var(--text); }
+
+    .toggle-arrow {
+      display: inline-block;
+      transition: transform 0.3s;
+    }
+
+    .log-panel-wrapper.collapsed .toggle-arrow {
+      transform: rotate(180deg);
+    }
+
+    .log-panel {
+      height: 58px;
+      background: rgba(8, 8, 16, 0.9);
+      padding: 6px 16px;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.63rem;
+      color: var(--text-dim);
+      line-height: 1.7;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .log-panel::-webkit-scrollbar { width: 4px; }
+    .log-panel::-webkit-scrollbar-track { background: transparent; }
+    .log-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .log-entry { color: var(--text-dim); }
+    .log-entry .ts { color: rgba(120,120,160,0.6); margin-right: 6px; }
+    .log-entry.info  { color: var(--accent2); }
+    .log-entry.success { color: var(--green); }
+    .log-entry.warn  { color: var(--yellow); }
+    .log-entry.error { color: var(--red); }
+
+    /* ══════════════════════════════════════════
+       TOAST
+    ══════════════════════════════════════════ */
+    #toast {
+      position: fixed;
+      bottom: 110px;
+      right: 24px;
+      min-width: 200px;
+      padding: 12px 18px;
+      background: var(--surface);
+      backdrop-filter: blur(var(--blur));
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius);
+      font-size: 0.75rem;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 500;
+      color: var(--text);
+      opacity: 0;
+      transform: translateY(16px) scale(0.96);
+      transition: opacity 0.3s, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.04);
+    }
+
+    #toast::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(135deg, rgba(37,99,235,0.08), rgba(249,115,22,0.05));
+      pointer-events: none;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    #toast .toast-icon {
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+
+    #toast.success { border-color: rgba(16,185,129,0.45); }
+    #toast.warning { border-color: rgba(245,158,11,0.45); }
+    #toast.error   { border-color: rgba(239,68,68,0.45); }
+
+    /* ══════════════════════════════════════════
+       LEADER BADGE (floating)
+    ══════════════════════════════════════════ */
+    #leader-badge {
+      position: fixed;
+      bottom: 110px;
+      left: 24px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--surface);
+      backdrop-filter: blur(var(--blur));
+      border: 1px solid rgba(249,115,22,0.22);
+      border-radius: 100px;
+      font-size: 0.65rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent2);
+      z-index: 50;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+
+    #leader-badge .leader-ring {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent2);
+      box-shadow: 0 0 8px var(--accent2);
+    }
+
+    /* ══════════════════════════════════════════
+       SCROLLBAR GLOBAL
+    ══════════════════════════════════════════ */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 4px; }
+  </style>
+</head>
+
+<body>
+
+  <!-- ── HEADER ── -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="14" cy="14" r="13" stroke="url(#logoGrad)" stroke-width="1.5"/>
+          <circle cx="14" cy="14" r="4" fill="#2563eb" opacity="0.9"/>
+          <path d="M14 2C14 2 20 8 20 14C20 20 14 26 14 26" stroke="#f97316" stroke-width="1.2" opacity="0.65"/>
+          <path d="M2 14H26" stroke="#2563eb" stroke-width="1.2" opacity="0.4"/>
+          <defs>
+            <linearGradient id="logoGrad" x1="0" y1="0" x2="28" y2="28">
+              <stop offset="0%" stop-color="#2563eb"/>
+              <stop offset="100%" stop-color="#f97316"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="logo-text">DIST<span class="accent">DRAW</span></div>
+      <div class="logo-badge">RAFT</div>
+    </div>
+
+    <div class="status-bar">
+      <div class="cluster-nodes">
+        <span class="cluster-label">nodes</span>
+        <div class="node-indicators">
+          <div class="node-dot alive" id="node-1" title="replica1"></div>
+          <div class="node-dot alive" id="node-2" title="replica2"></div>
+          <div class="node-dot alive" id="node-3" title="replica3"></div>
+        </div>
+      </div>
+
+      <div class="status-divider"></div>
+
+      <div class="status-pill" id="room-pill" onclick="changeRoom()" style="cursor: pointer; border-color: rgba(37,99,235,0.4); color: var(--accent); background: rgba(37,99,235,0.08);" title="Click to change room">
+        <span id="room-name">main</span>
+      </div>
+
+      <div class="status-divider"></div>
+
+      <div class="status-pill" id="ws-pill">
+        <div class="status-dot"></div>
+        <span id="ws-status">connecting...</span>
+      </div>
+
+      <div class="status-divider"></div>
+
+      <div class="stroke-counter">
+        ✦ <span id="stroke-count">0</span> strokes
+      </div>
+    </div>
+  </header>
+
+  <!-- ── TOOLBAR ── -->
+  <div class="toolbar">
+    <!-- Mode buttons -->
+    <div class="tool-group">
+      <div class="mode-buttons">
+        <button class="mode-btn active" id="mode-draw" onclick="setMode('draw')">Draw</button>
+        <button class="mode-btn eraser" id="mode-erase" onclick="setMode('erase')">Erase</button>
+      </div>
+    </div>
+
+    <div class="v-divider"></div>
+
+    <!-- Colors -->
+    <div class="tool-group">
+      <span class="tool-label">Color</span>
+      <div class="color-swatches" id="color-swatches">
+        <div class="swatch active" style="background:#e8e8f8" data-color="#e8e8f8"></div>
+        <div class="swatch" style="background:#7c3aed" data-color="#7c3aed"></div>
+        <div class="swatch" style="background:#06b6d4" data-color="#06b6d4"></div>
+        <div class="swatch" style="background:#10b981" data-color="#10b981"></div>
+        <div class="swatch" style="background:#f59e0b" data-color="#f59e0b"></div>
+        <div class="swatch" style="background:#ef4444" data-color="#ef4444"></div>
+        <div class="swatch" style="background:#f472b6" data-color="#f472b6"></div>
+        <div class="color-custom" title="Custom color">
+          +
+          <input type="color" id="custom-color" value="#7c3aed">
+        </div>
+      </div>
+    </div>
+
+    <div class="v-divider"></div>
+
+    <!-- Sizes -->
+    <div class="tool-group">
+      <span class="tool-label">Size</span>
+      <div class="size-buttons">
+        <button class="size-btn active" data-size="3">S</button>
+        <button class="size-btn" data-size="8">M</button>
+        <button class="size-btn" data-size="16">L</button>
+        <button class="size-btn" data-size="28">XL</button>
+      </div>
+    </div>
+
+    <div class="v-divider"></div>
+
+    <!-- Actions -->
+    <div style="display: flex; gap: 8px;">
+      <button class="action-btn clear" id="clear-btn">Clear</button>
+      <button class="action-btn" id="export-btn" style="background: rgba(6, 182, 212, 0.1); color: var(--accent2); border-color: rgba(6, 182, 212, 0.3);">Export</button>
+    </div>
+  </div>
+
+  <!-- ── CANVAS ── -->
+  <div class="canvas-wrapper" id="canvas-wrapper">
+    <canvas id="grid-canvas"></canvas>
+    <canvas id="draw-canvas"></canvas>
+    <div id="cursor-preview"></div>
+    <!-- Watermark for Leader Change -->
+    <div id="leader-watermark" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-family: 'JetBrains Mono', monospace; font-size: 3rem; color: var(--text); opacity: 0; pointer-events: none; transition: opacity 0.5s ease; text-align: center; font-weight: bold; white-space: nowrap; text-shadow: 0 4px 20px rgba(0,0,0,0.8);"></div>
+  </div>
+
+  <!-- ── LEADER BADGE ── -->
+  <div id="leader-badge">
+    <div class="leader-ring"></div>
+    <span id="leader-status">leader: —</span>
+  </div>
+
+  <!-- ── CHAOS PANEL ── -->
+  <div id="chaos-panel" style="position: fixed; top: 80px; right: 20px; width: 280px; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 12px; z-index: 100; color: #fff; padding: 15px; font-family: monospace; backdrop-filter: blur(10px); box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
+    <div style="font-weight: 600; font-size: 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+      <span>Cluster Status</span>
+      <a href="/visualizer.html" target="_blank" style="color: var(--accent2); font-size: 10px; text-decoration: none; border: 1px solid rgba(6, 182, 212, 0.4); padding: 2px 6px; border-radius: 4px; transition: all 0.2s;">VISUALIZER ↗</a>
+    </div>
+    
+    <div id="visualizer-nodes" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; font-size: 12px;">
+      <div style="color: #94a3b8; text-align: center;">Loading status...</div>
+    </div>
+    
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 1px;">Election Timeline</div>
+    <div id="election-timeline" style="display: flex; height: 16px; background: rgba(0,0,0,0.3); border-radius: 4px; overflow: hidden; margin-bottom: 15px; border: 1px solid rgba(148, 163, 184, 0.2); position: relative;">
+      <!-- Timeline segments injected here -->
+    </div>
+    
+
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;">Active Rooms</div>
+    <div id="room-list" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 15px;">
+      <!-- Rooms injected here -->
+    </div>
+
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;">Chaos Engineering</div>
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <button onclick="injectChaos('replica1', 1000, 0)" style="background: rgba(234, 179, 8, 0.1); border: 1px solid rgba(234, 179, 8, 0.3); color: #fde047; padding: 8px; border-radius: 6px; cursor: pointer; text-align: left; font-size: 11px; transition: 0.2s;">+1000ms Latency on Replica 1</button>
+      <button onclick="injectChaos('replica2', 0, 1)" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; padding: 8px; border-radius: 6px; cursor: pointer; text-align: left; font-size: 11px; transition: 0.2s;">Drop 100% pkts on Replica 2</button>
+      <button onclick="injectChaos('replica3', 0, 1)" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; padding: 8px; border-radius: 6px; cursor: pointer; text-align: left; font-size: 11px; transition: 0.2s;">Drop 100% pkts on Replica 3</button>
+      <button onclick="restoreNetwork()" style="background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); color: #86efac; padding: 8px; border-radius: 6px; cursor: pointer; text-align: center; font-size: 12px; margin-top: 4px; transition: 0.2s;">Heal Cluster Network</button>
+    </div>
+  </div>
+
+  <!-- ── LOG PANEL ── -->
+  <div class="log-panel-wrapper" id="log-panel-wrapper">
+    <div class="log-header" id="log-header" onclick="toggleLog()">
+      <div class="log-title">
+        <div class="log-title-dot"></div>
+        System Log
+      </div>
+      <button class="log-toggle-btn">
+        <span id="log-label">hide</span>
+        <span class="toggle-arrow" id="toggle-arrow">▼</span>
+      </button>
+    </div>
+    <div class="log-panel" id="log-panel">
+      <div class="log-entry info"><span class="ts">[ system ]</span> DistDraw initialized — Raft cluster mode</div>
+    </div>
+  </div>
+
+  <!-- ── TOAST ── -->
+  <div id="toast">
+    <span class="toast-icon" id="toast-icon">ℹ</span>
+    <span id="toast-msg">Message</span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

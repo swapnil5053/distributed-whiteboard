@@ -1,0 +1,133 @@
+version: "3.9"
+
+networks:
+  raft-net:
+    driver: bridge
+
+volumes:
+  raft-data:
+
+services:
+
+  # ── Monitoring ───────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - raft-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3011:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - raft-net
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+
+
+  # ── Gateway ──────────────────────────────────────────────────────────────────
+  gateway:
+    build:
+      context: .
+      dockerfile: ./apps/gateway/Dockerfile
+    container_name: gateway
+    ports:
+      - "4010:4000"
+    environment:
+      - PORT=4000
+    networks:
+      - raft-net
+    depends_on:
+      - replica1
+      - replica2
+      - replica3
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Replica 1 ────────────────────────────────────────────────────────────────
+  replica1:
+    build:
+      context: .
+      dockerfile: ./apps/replica/Dockerfile
+    container_name: replica1
+    ports:
+      - "5001:5001"
+    environment:
+      - REPLICA_ID=replica1
+      - PORT=5001
+      - GATEWAY_URL=http://gateway:4000
+    volumes:
+      - raft-data:/data
+    networks:
+      - raft-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5001/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Replica 2 ────────────────────────────────────────────────────────────────
+  replica2:
+    build:
+      context: .
+      dockerfile: ./apps/replica/Dockerfile
+    container_name: replica2
+    ports:
+      - "5002:5002"
+    environment:
+      - REPLICA_ID=replica2
+      - PORT=5002
+      - GATEWAY_URL=http://gateway:4000
+    volumes:
+      - raft-data:/data
+    networks:
+      - raft-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5002/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Replica 3 ────────────────────────────────────────────────────────────────
+  replica3:
+    build:
+      context: .
+      dockerfile: ./apps/replica/Dockerfile
+    container_name: replica3
+    ports:
+      - "5003:5003"
+    environment:
+      - REPLICA_ID=replica3
+      - PORT=5003
+      - GATEWAY_URL=http://gateway:4000
+    volumes:
+      - raft-data:/data
+    networks:
+      - raft-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5003/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5

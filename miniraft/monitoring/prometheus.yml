@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 2s
+  evaluation_interval: 2s
+
+scrape_configs:
+  - job_name: 'distdraw-gateway'
+    static_configs:
+      - targets: ['gateway:4000']
+  
+  - job_name: 'distdraw-replicas'
+    static_configs:
+      - targets: ['replica1:5001', 'replica2:5002', 'replica3:5003']
