@@ -12,7 +12,7 @@ The system remains consistent even if nodes crash, restart, or experience networ
 
 ## Screenshots
 
-![RaftCanvas Drawing Board with Election Timeline](./assets/canvas-screenshot.png)
+![DistDraw Drawing Board with Election Timeline](./assets/canvas-screenshot.png)
 *The main collaborative drawing board featuring a real-time election timeline and network controls.*
 
 ![Cluster Visualizer](./assets/visualizer-screenshot.png)
