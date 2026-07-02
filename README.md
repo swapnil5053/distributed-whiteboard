@@ -1,12 +1,12 @@
 # DistDraw: Fault-Tolerant Collaborative Canvas
 
-A real-time collaborative drawing board powered by a from-scratch RAFT consensus implementation, containerised with Docker.
+A real-time collaborative drawing board powered by a from-scratch Raft consensus implementation, containerised with Docker.
 
 ## Project Overview
 
 DistDraw is a distributed systems project that combines two concepts:
 1. **A live collaborative drawing canvas**: Multiple browser sessions can draw on the same shared board in real time.
-2. **A RAFT consensus cluster**: Three backend nodes that agree on every stroke using leader election, log replication, and automatic failover.
+2. **A Raft consensus cluster**: Three backend nodes that agree on every stroke using leader election, log replication, and automatic failover.
 
 The system remains consistent even if nodes crash, restart, or experience network partitions.
 
@@ -48,7 +48,7 @@ The system includes built-in tools to inject network faults and observe distribu
 The browser WebSocket client uses exponential backoff to handle gateway restarts gracefully. Strokes drawn while offline are buffered in a local queue and flushed automatically upon reconnection. When a client joins or reconnects, the Gateway fetches the complete stroke history for that room from the leader, ensuring the user instantly sees the current state without relying on a centralized database.
 
 ### Multi-Room Support
-The system supports multiple isolated drawing boards on the same cluster. Active rooms are automatically tracked via the RAFT log and displayed in the sidebar, allowing users to switch contexts seamlessly.
+The system supports multiple isolated drawing boards on the same cluster. Active rooms are automatically tracked via the Raft log and displayed in the sidebar, which lets users switch rooms.
 
 ## API Reference
 
@@ -67,12 +67,12 @@ The system supports multiple isolated drawing boards on the same cluster. Active
 | `/status` | GET | State, term, commitIndex, log length |
 | `/log` | GET | All committed strokes |
 | `/stroke` | POST | Accept a new stroke (leader only) |
-| `/request-vote` | POST | RAFT vote RPC |
-| `/append-entries` | POST | RAFT log replication RPC |
-| `/heartbeat` | POST | RAFT heartbeat RPC |
+| `/request-vote` | POST | Raft vote RPC |
+| `/append-entries` | POST | Raft log replication RPC |
+| `/heartbeat` | POST | Raft heartbeat RPC |
 | `/sync-log` | POST | Push missing entries to a lagging follower |
 
-## RAFT Protocol Specifications
+## Raft Protocol Specifications
 
 | Parameter | Value |
 |---|---|
@@ -86,7 +86,7 @@ The system supports multiple isolated drawing boards on the same cluster. Active
 miniraft/
 ├── docker-compose.yml
 ├── packages/
-│   ├── raft-core/        ← Generic, transport-agnostic RAFT implementation
+│   ├── raft-core/        ← Generic, transport-agnostic Raft implementation
 │   └── shared/           ← Zod schemas, logger, types, prometheus metrics
 ├── apps/
 │   ├── gateway/          ← WS server, proxy, static file host (public/)
@@ -94,7 +94,3 @@ miniraft/
 ├── monitoring/           ← Prometheus and Grafana dashboards
 └── apps/gateway/public/  ← Frontend assets (index.html, visualizer.html)
 ```
-
----
-
-*Built as a distributed systems project — simulating etcd/RAFT style consensus, real-time collaboration, and zero-downtime microservice fault tolerance.*
